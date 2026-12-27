@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Board by Topic",
+  "version": "0.5.1",
+  "description": "Drag and drop your tabs into topic blocks.",
+  "permissions": ["tabs", "storage", "favicon"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Open tab board", "default_icon": "icon128.png" },
+  "icons": { "128": "icon128.png" }
+}
