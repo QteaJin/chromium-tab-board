@@ -1,8 +1,8 @@
 # Tab Board by Topic
 
-A Chromium extension that turns your open tabs into a board: drag them into topic blocks such as *Work*, *Learning* or *Personal* and see everything on one screen. No server, no account. Your data stays in your browser.
+A Firefox and Chromium extension that turns your open tabs into a board: drag them into topic blocks such as *Work*, *Learning* or *Personal* and see everything on one screen. No server, no account. Your data stays in your browser.
 
-Works in Chrome, Edge, Brave, Opera and Vivaldi (Manifest V3). Current version: **0.5.1**.
+Works in Chrome, Edge, Brave, Opera and Vivaldi, and targets Firefox 140+ (Manifest V3). Current version: **0.6.0**.
 
 ![Tab Board with Unsorted tabs and three colored topic blocks](docs/board.png)
 
@@ -21,7 +21,7 @@ Works in Chrome, Edge, Brave, Opera and Vivaldi (Manifest V3). Current version: 
 
 ## Installation
 
-The extension is not in the Chrome Web Store, so you install it as an unpacked extension. It takes about a minute.
+The extension is not published in a browser add-on store. Use the instructions for your browser below.
 
 ### 1. Get the files
 
@@ -33,7 +33,7 @@ git clone https://github.com/QteaJin/chromium-tab-board.git
 
 Or click **Code → Download ZIP** on the GitHub page and unzip the archive.
 
-### 2. Load the extension
+### 2. Load the extension — Chromium
 
 1. Open the extensions page:
    - Chrome: `chrome://extensions`
@@ -43,7 +43,16 @@ Or click **Code → Download ZIP** on the GitHub page and unzip the archive.
 3. Click **Load unpacked**.
 4. Select the **`tab-board-ext`** folder inside the project (not the repository root).
 
-### 3. Pin the icon
+### 3. Load the extension — Firefox 140+
+
+1. Unzip the delivered archive into a permanent folder.
+2. In Firefox, open `about:debugging#/runtime/this-firefox`.
+3. Click **Load Temporary Add-on…** and select `tab-board-firefox/manifest.json`.
+4. Click the extension icon (in the Extensions menu if needed).
+
+This unsigned development build is temporary: Firefox unloads it when the browser exits. Export your board before restarting and import it after loading the extension again; do not rely on temporary add-on storage to survive removal or restart. A permanent installation in standard Firefox requires a Mozilla-signed add-on; this archive is not signed.
+
+### 4. Pin the icon
 
 Click the puzzle-piece icon in the toolbar and pin **Tab Board by Topic**. Clicking the icon opens the board.
 
@@ -51,9 +60,9 @@ Click the puzzle-piece icon in the toolbar and pin **Tab Board by Topic**. Click
 
 ## Updating
 
-1. Replace the files in the extension folder (`git pull` or unzip a new archive over it).
+1. Export a backup, then replace the files in the extension folder (`git pull` or unzip a new archive over it).
 2. On the extensions page, click the reload icon on the Tab Board card.
-3. Reload the board page.
+3. Reload the board page. In Firefox use **Reload** under the temporary add-on in `about:debugging`.
 
 ## Usage
 
@@ -80,8 +89,8 @@ The file contains your links, so `tab-board.json` is listed in `.gitignore` and 
 
 ## Where data is stored
 
-- **Board** (blocks, colours, titles, addresses): `chrome.storage.local` in your browser profile. It is removed if you uninstall the extension.
-- **Card → open tab links**: `chrome.storage.session`. After a browser restart they are restored by matching addresses.
+- **Board** (blocks, colours, titles, addresses): `storage.local` in your browser profile. It is removed if you uninstall the extension.
+- **Card → open tab links**: `storage.session`. After a browser restart they are restored by matching addresses.
 - There is no sync between computers. Use Export / Import.
 
 ## Permissions
@@ -90,15 +99,18 @@ The file contains your links, so `tab-board.json` is listed in `.gitignore` and 
 | --- | --- |
 | `tabs` | List, switch to and open tabs |
 | `storage` | Save the board |
-| `favicon` | Show site icons on cards |
+| `favicon` | Show site icons on cards (Chromium only) |
 
-The extension makes no network requests of its own.
+No account, telemetry or third-party favicon service. Chromium uses its internal favicon API. Firefox uses the icon URL provided by an open tab (the browser may request that image from its origin, without a referrer); closed cards and unavailable icons use a bundled placeholder.
 
 ## Project structure
 
 | File | Purpose |
 | --- | --- |
-| `tab-board-ext/manifest.json` | Manifest V3 |
+| `tab-board-ext/manifest.json` | Chromium Manifest V3 |
+| `tab-board-firefox/` | Ready-to-load Firefox build |
+| `tab-board-ext/api.js` | Cross-browser API and URL compatibility |
+| `build-firefox.mjs` | Regenerate Firefox build from Chromium source |
 | `tab-board-ext/background.js` | Opens the board on icon click, watches tabs |
 | `tab-board-ext/store.js` | State and card-to-tab matching (writes under `navigator.locks`) |
 | `tab-board-ext/board.html`, `board.css` | Markup and styles |
@@ -110,10 +122,17 @@ The extension makes no network requests of its own.
 
 - A card follows its tab: if you navigate to another site, the card changes too.
 - Only the address and title are saved, not scroll position or form data.
-- Incognito tabs are not shown.
+- Incognito/private tabs are not shown.
+- Firefox prevents extensions from reopening privileged URLs (e.g. `about:config` and local files). Saved links are retained and an error is displayed; the rest of a block can still open. Firefox internal new-tab/home pages are excluded.
+- Browser-specific internal links may not work when imported into another browser.
+- Firefox containers are not preserved when reopening a closed card.
 
 ## Ideas
 
 - Keyboard shortcut to open the board.
 - "Close all tabs of a block" without deleting the cards.
 - Sync between computers.
+
+## Development and tests
+
+Edit the shared source in `tab-board-ext/`, then run `node build-firefox.mjs` to rebuild the ready-to-load Firefox folder. No package install or compilation is required for either browser. Run `node --test tests/*.test.mjs` for the API and state regression tests. For actual browser verification, load each build and test toolbar launch, tab drag-and-drop, closing/reopening cards, colour changes, export/import, and restarting with a signed Firefox build.

@@ -1,3 +1,4 @@
+import { api, isFirefox, canImportUrl } from './api.js';
 import { update, tabUrl, isSortable } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -15,11 +16,22 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const button = (text, title, onclick) => el('button', { textContent: text, title, onclick });
-const favicon = url => {
-  const src = new URL(chrome.runtime.getURL('/_favicon/'));
-  src.searchParams.set('pageUrl', url);
-  src.searchParams.set('size', '32');
-  return el('img', { src: src.href, alt: '', draggable: false });
+const fallbackIcon = api.runtime.getURL('link.svg');
+const favicon = (url, liveIcon) => {
+  let src = fallbackIcon;
+  if (isFirefox) {
+    // Use the browser-provided icon of an open tab, without a third-party
+    // favicon service. Closed cards use a local placeholder.
+    if (typeof liveIcon === 'string' && /^(https?:|data:image\/)/i.test(liveIcon)) src = liveIcon;
+  } else {
+    const faviconUrl = new URL(api.runtime.getURL('/_favicon/'));
+    faviconUrl.searchParams.set('pageUrl', url);
+    faviconUrl.searchParams.set('size', '32');
+    src = faviconUrl.href;
+  }
+  const img = el('img', { src, alt: '', draggable: false, referrerPolicy: 'no-referrer' });
+  img.onerror = () => { img.onerror = null; img.src = fallbackIcon; };
+  return img;
 };
 const matches = (title, url) => `${title} ${url}`.toLowerCase().includes(search.value.trim().toLowerCase());
 
@@ -34,26 +46,30 @@ async function change(fn) {
 }
 
 async function focusTab(tabId) {
-  const tab = await chrome.tabs.update(tabId, { active: true });
-  await chrome.windows.update(tab.windowId, { focused: true });
+  const tab = await api.tabs.update(tabId, { active: true });
+  await api.windows.update(tab.windowId, { focused: true });
 }
 
 const findCard = (state, id) => state.blocks.flatMap(b => b.cards).find(c => c.id === id);
 
 async function openCard(cardId) {
-  let target;
+  let target, failed;
   await change(async (state, links) => {
     const card = findCard(state, cardId);
     if (!card) return;
-    if (!links[cardId]) links[cardId] = (await chrome.tabs.create({ url: card.url, active: false })).id;
+    if (!links[cardId]) {
+      try { links[cardId] = (await api.tabs.create({ url: card.url, active: false })).id; }
+      catch { failed = card.url; return; }
+    }
     target = links[cardId];
   });
+  if (failed) alert('This page cannot be reopened by the extension: ' + failed);
   if (target) await focusTab(target);
 }
 
-function cardItem({ title, url, open, drag, onClick, onX, xTitle }) {
+function cardItem({ title, url, liveIcon, open, drag, onClick, onX, xTitle }) {
   const li = el('li', { className: 'card' + (open ? '' : ' closed'), draggable: true, title: url },
-    favicon(url),
+    favicon(url, liveIcon),
     el('button', { className: 'title', textContent: title || url, onclick: onClick }),
     button('×', xTitle, onX));
   li.ondragstart = e => {
@@ -176,7 +192,7 @@ function palette(block) {
   }));
 }
 
-function blockSection(block, links) {
+function blockSection(block, links, tabsById) {
   const name = el('input', { className: 'name', value: block.name });
   name.setAttribute('aria-label', 'Block name');
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
@@ -189,11 +205,18 @@ function blockSection(block, links) {
     });
   };
 
-  const openAll = () => change(async (state, links) => {
-    for (const card of state.blocks.find(b => b.id === block.id)?.cards || []) {
-      if (!links[card.id]) links[card.id] = (await chrome.tabs.create({ url: card.url, active: false })).id;
-    }
-  });
+  const openAll = async () => {
+    const failed = [];
+    await change(async (state, links) => {
+      for (const card of state.blocks.find(b => b.id === block.id)?.cards || []) {
+        if (!links[card.id]) {
+          try { links[card.id] = (await api.tabs.create({ url: card.url, active: false })).id; }
+          catch { failed.push(card.title || card.url); }
+        }
+      }
+    });
+    if (failed.length) alert('These pages could not be reopened:\n' + failed.join('\n'));
+  };
   const remove = () => {
     if (!confirm(`Delete the block "${block.name}" and its ${block.cards.length} saved link(s)? Open tabs will stay open.`)) return;
     change((state, links) => {
@@ -206,7 +229,7 @@ function blockSection(block, links) {
   const list = el('ul', { className: 'cards' });
   for (const card of block.cards.filter(c => matches(c.title, c.url))) {
     const li = cardItem({
-      title: card.title, url: card.url, open: Boolean(links[card.id]),
+      title: card.title, url: card.url, liveIcon: tabsById.get(links[card.id])?.favIconUrl, open: Boolean(links[card.id]),
       drag: { cardId: card.id }, onClick: () => openCard(card.id),
       onX: () => confirmRemove(card.id, card.title || card.url), xTitle: 'Delete card'
     });
@@ -236,16 +259,17 @@ async function render() {
   const { state, links, tabs } = await update();
   if (dragged || document.activeElement?.classList.contains('name')) return;
 
+  const tabsById = new Map(tabs.map(t => [t.id, t]));
   const taken = new Set(Object.values(links));
   const free = tabs.filter(t => isSortable(t) && !taken.has(t.id));
   $('#count').textContent = `(${free.length})`;
   unsortedList.replaceChildren(...free.filter(t => matches(t.title, tabUrl(t))).map(t => cardItem({
-    title: t.title, url: tabUrl(t), open: true, drag: { tabId: t.id },
-    onClick: () => focusTab(t.id), onX: () => chrome.tabs.remove(t.id), xTitle: 'Close tab'
+    title: t.title, url: tabUrl(t), liveIcon: t.favIconUrl, open: true, drag: { tabId: t.id },
+    onClick: () => focusTab(t.id), onX: () => api.tabs.remove(t.id), xTitle: 'Close tab'
   })));
 
   blocksEl.replaceChildren(
-    ...state.blocks.map(b => blockSection(b, links)),
+    ...state.blocks.map(b => blockSection(b, links, tabsById)),
     el('button', {
       className: 'add', textContent: '+ New block',
       onclick: () => change(s => { s.blocks.push({ id: crypto.randomUUID(), name: 'New block', cards: [] }); })
@@ -267,7 +291,7 @@ function parseBoard(text) {
     name: String(b.name),
     color: COLORS.includes(b.color) ? b.color : 'none',
     cards: b.cards
-      .filter(c => /^(https?|file|chrome|chrome-extension):/.test(c.url))
+      .filter(c => canImportUrl(c.url))
       .map(c => ({ id: crypto.randomUUID(), url: c.url, title: String(c.title || c.url) }))
   }));
 }
@@ -290,6 +314,6 @@ file.onchange = async () => {
 };
 
 search.oninput = schedule;
-for (const event of ['onCreated', 'onUpdated', 'onRemoved', 'onReplaced']) chrome.tabs[event].addListener(schedule);
-chrome.storage.onChanged.addListener(schedule);
+for (const event of ['onCreated', 'onUpdated', 'onRemoved', 'onReplaced']) api.tabs[event]?.addListener(schedule);
+api.storage.onChanged.addListener(schedule);
 render();

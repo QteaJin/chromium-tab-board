@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tab Board</title>
+<link rel="stylesheet" href="board.css">
+</head>
+<body>
+<header>
+  <h1>Tab Board</h1>
+  <input id="search" type="search" placeholder="Search by title or address">
+  <button id="export">Export</button>
+  <button id="import">Import</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+</header>
+<main>
+  <section id="unsorted" class="block">
+    <div class="head"><h2>Unsorted <span id="count"></span></h2></div>
+    <ul class="cards"></ul>
+  </section>
+  <div id="blocks"></div>
+</main>
+<script type="module" src="board.js"></script>
+</body>
+</html>

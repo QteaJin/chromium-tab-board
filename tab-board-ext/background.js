@@ -1,19 +1,20 @@
+import { api } from './api.js';
 import { BOARD_URL, update } from './store.js';
 
-chrome.action.onClicked.addListener(async () => {
-  const [open] = await chrome.tabs.query({ url: BOARD_URL });
+api.action.onClicked.addListener(async () => {
+  const open = (await api.tabs.query({})).find(tab => tab.url === BOARD_URL && !tab.incognito);
   if (open) {
-    await chrome.tabs.update(open.id, { active: true });
-    await chrome.windows.update(open.windowId, { focused: true });
+    await api.tabs.update(open.id, { active: true });
+    await api.windows.update(open.windowId, { focused: true });
   } else {
-    await chrome.tabs.create({ url: BOARD_URL });
+    await api.tabs.create({ url: BOARD_URL });
   }
 });
 
-chrome.tabs.onUpdated.addListener((id, info) => {
+api.tabs.onUpdated.addListener((id, info) => {
   if (info.url || info.title || info.status === 'complete') update();
 });
-chrome.tabs.onRemoved.addListener(() => update());
-chrome.tabs.onReplaced.addListener((added, removed) => update((state, links) => {
+api.tabs.onRemoved.addListener(() => update());
+api.tabs.onReplaced?.addListener((added, removed) => update((state, links) => {
   for (const key in links) if (links[key] === removed) links[key] = added;
 }));
