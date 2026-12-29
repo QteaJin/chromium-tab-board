@@ -45,12 +45,12 @@ Or click **Code → Download ZIP** on the GitHub page and unzip the archive.
 
 ### 3. Load the extension — Firefox 140+
 
-1. Unzip the delivered archive into a permanent folder.
+1. Get the files (step 1) and keep the folder in a permanent place.
 2. In Firefox, open `about:debugging#/runtime/this-firefox`.
 3. Click **Load Temporary Add-on…** and select `tab-board-firefox/manifest.json`.
 4. Click the extension icon (in the Extensions menu if needed).
 
-This unsigned development build is temporary: Firefox unloads it when the browser exits. Export your board before restarting and import it after loading the extension again; do not rely on temporary add-on storage to survive removal or restart. A permanent installation in standard Firefox requires a Mozilla-signed add-on; this archive is not signed.
+This unsigned development build is temporary: Firefox unloads it when the browser exits. Export your board before restarting and import it after loading the extension again; do not rely on temporary add-on storage to survive removal or restart. A permanent installation in standard Firefox requires a Mozilla-signed add-on; this build is not signed.
 
 ### 4. Pin the icon
 
