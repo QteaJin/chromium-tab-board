@@ -2,7 +2,7 @@
 
 A Firefox and Chromium extension that turns your open tabs into a board: drag them into topic blocks such as *Work*, *Learning* or *Personal* and see everything on one screen. No server, no account. Your data stays in your browser.
 
-Works in Chrome, Edge, Brave, Opera and Vivaldi, and targets Firefox 140+ (Manifest V3). Current version: **0.6.0**.
+Works in Chrome, Edge, Brave, Opera and Vivaldi, and targets Firefox 140+ (Manifest V3). Current version: **0.7.0**.
 
 ![Tab Board with Unsorted tabs and three colored topic blocks](docs/board.png)
 
@@ -16,7 +16,8 @@ Works in Chrome, Edge, Brave, Opera and Vivaldi, and targets Firefox 140+ (Manif
 - **Unsorted column.** All open tabs that are not on the board yet. **×** here closes the tab.
 - **Saved links.** If you close a tab, its card stays on the board (dashed outline). Click it to open the page again.
 - **Open all.** The **Open** button of a block opens every tab in it.
-- **Search** by title or address.
+- **Custom link names.** Hover over a card in a block and click **✎**. The name stays when the tab goes to another address.
+- **Search** by name, title or address. Blocks with no matches are hidden.
 - **Export / Import.** Back up the board to `tab-board.json` and restore it, for example on another computer.
 
 ## Installation
@@ -77,6 +78,7 @@ Click the puzzle-piece icon in the toolbar and pin **Tab Board by Topic**. Click
 | Remove a card from a block | **×** on the card, then confirm |
 | Take a card off the board | Drag it to **Unsorted** (you are asked first if its tab is closed) |
 | Rename a block | Click its title |
+| Rename a link | **✎** on the card, **Enter** to save, **Esc** to cancel. Leave it empty to show the page title again |
 | Reorder blocks | Drag the block header |
 
 Blocks are laid out three per row (two below 1100 px, one below 700 px).
@@ -89,7 +91,7 @@ The file contains your links, so `tab-board.json` is listed in `.gitignore` and 
 
 ## Where data is stored
 
-- **Board** (blocks, colours, titles, addresses): `storage.local` in your browser profile. It is removed if you uninstall the extension.
+- **Board** (blocks, colours, titles, custom names, addresses): `storage.local` in your browser profile. It is removed if you uninstall the extension.
 - **Card → open tab links**: `storage.session`. After a browser restart they are restored by matching addresses.
 - There is no sync between computers. Use Export / Import.
 

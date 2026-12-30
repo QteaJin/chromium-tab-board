@@ -10,6 +10,8 @@ input, button { font:inherit; color:inherit; }
 main { display:grid; grid-template-columns:280px minmax(0,1fr); gap:16px; align-items:start; }
 @media (max-width:700px) { main { grid-template-columns:1fr; } }
 #blocks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+/* Stay in the second column when the search hides Unsorted */
+@media (min-width:701px) { #blocks { grid-column:2; } }
 @media (max-width:1100px) { #blocks { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:700px) { #blocks { grid-template-columns:1fr; } }
 .block { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; display:flex; flex-direction:column; min-height:160px; }
@@ -47,6 +49,12 @@ button:hover { background:var(--card); color:var(--text); }
 .card img { width:16px; height:16px; flex:none; }
 .card .title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; color:inherit; padding:0; }
 .card.dragging { opacity:.4; }
+.card .edit { opacity:0; }
+.card:hover .edit, .card .edit:focus-visible { opacity:1; }
+@media (hover:none) { .card .edit { opacity:1; } }
+.rename { flex:1; min-width:0; padding:0 2px; border:1px solid var(--accent); border-radius:4px; background:var(--panel); outline:none; }
+/* The display rules above would otherwise override the hidden attribute */
+[hidden] { display:none !important; }
 .add { border:1px dashed var(--line); border-radius:12px; min-height:320px; }
 .swatch[data-color="none"] { --tint:initial; }
 /* Unsorted stays in view while the blocks scroll */

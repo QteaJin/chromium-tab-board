@@ -33,7 +33,10 @@ const favicon = (url, liveIcon) => {
   img.onerror = () => { img.onerror = null; img.src = fallbackIcon; };
   return img;
 };
-const matches = (title, url) => `${title} ${url}`.toLowerCase().includes(search.value.trim().toLowerCase());
+const query = () => search.value.trim().toLowerCase();
+const matches = (...texts) => texts.join(' ').toLowerCase().includes(query());
+// A name is being typed: re-rendering would throw the input away
+const typing = () => document.activeElement?.matches('.name, .rename');
 
 function schedule() {
   clearTimeout(timer);
@@ -67,11 +70,44 @@ async function openCard(cardId) {
   if (target) await focusTab(target);
 }
 
-function cardItem({ title, url, liveIcon, open, drag, onClick, onX, xTitle }) {
-  const li = el('li', { className: 'card' + (open ? '' : ' closed'), draggable: true, title: url },
+// The custom name belongs to the card, so it stays when the tab navigates.
+// An empty value brings the page title back.
+function editName(li, card) {
+  const shown = card.name || card.title || card.url;
+  const input = el('input', { className: 'rename', value: shown });
+  input.setAttribute('aria-label', 'Link name');
+  let cancelled = false;
+  input.onkeydown = e => {
+    if (e.key === 'Escape') { e.preventDefault(); cancelled = true; }
+    if (e.key === 'Enter' || e.key === 'Escape') input.blur();
+  };
+  input.onblur = () => {
+    const value = input.value.trim();
+    if (cancelled || value === shown) { setTimeout(render, 300); return; }
+    change(state => {
+      const c = findCard(state, card.id);
+      if (!c) return;
+      if (value) c.name = value;
+      else delete c.name;
+    });
+  };
+  li.draggable = false;   // so that text can be selected with the mouse
+  li.querySelector('.title').replaceWith(input);
+  input.select();
+  input.focus();
+}
+
+function cardItem({ title, url, hint = url, liveIcon, open, drag, onClick, onRename, onX, xTitle }) {
+  const li = el('li', { className: 'card' + (open ? '' : ' closed'), draggable: true, title: hint },
     favicon(url, liveIcon),
-    el('button', { className: 'title', textContent: title || url, onclick: onClick }),
-    button('×', xTitle, onX));
+    el('button', { className: 'title', textContent: title || url, onclick: onClick }));
+  if (onRename) {
+    const pencil = button('✎', 'Rename link', () => onRename(li));
+    pencil.className = 'edit';
+    pencil.setAttribute('aria-label', pencil.title);
+    li.append(pencil);
+  }
+  li.append(button('×', xTitle, onX));
   li.ondragstart = e => {
     dragged = drag;
     li.classList.add('dragging');
@@ -227,11 +263,14 @@ function blockSection(block, links, tabsById) {
   };
 
   const list = el('ul', { className: 'cards' });
-  for (const card of block.cards.filter(c => matches(c.title, c.url))) {
+  const found = block.cards.filter(c => matches(c.name || '', c.title, c.url));
+  for (const card of found) {
     const li = cardItem({
-      title: card.title, url: card.url, liveIcon: tabsById.get(links[card.id])?.favIconUrl, open: Boolean(links[card.id]),
-      drag: { cardId: card.id }, onClick: () => openCard(card.id),
-      onX: () => confirmRemove(card.id, card.title || card.url), xTitle: 'Delete card'
+      title: card.name || card.title, url: card.url,
+      hint: card.name ? `${card.title || ''}\n${card.url}` : card.url,
+      liveIcon: tabsById.get(links[card.id])?.favIconUrl, open: Boolean(links[card.id]),
+      drag: { cardId: card.id }, onClick: () => openCard(card.id), onRename: li => editName(li, card),
+      onX: () => confirmRemove(card.id, card.name || card.title || card.url), xTitle: 'Delete card'
     });
     li.dataset.id = card.id;
     list.append(li);
@@ -249,21 +288,24 @@ function blockSection(block, links, tabsById) {
   const section = el('section', { className: 'block' }, head,
     ...(paletteFor === block.id ? [palette(block)] : []), list);
   section.dataset.color = block.color || 'none';
+  section.hidden = query() !== '' && found.length === 0;
   makeSortable(section, head, block.id);
   return section;
 }
 
 async function render() {
   // no re-render while a card is dragged or a name is being typed
-  if (dragged || document.activeElement?.classList.contains('name')) return;
+  if (dragged || typing()) return;
   const { state, links, tabs } = await update();
-  if (dragged || document.activeElement?.classList.contains('name')) return;
+  if (dragged || typing()) return;
 
   const tabsById = new Map(tabs.map(t => [t.id, t]));
   const taken = new Set(Object.values(links));
   const free = tabs.filter(t => isSortable(t) && !taken.has(t.id));
   $('#count').textContent = `(${free.length})`;
-  unsortedList.replaceChildren(...free.filter(t => matches(t.title, tabUrl(t))).map(t => cardItem({
+  const found = free.filter(t => matches(t.title, tabUrl(t)));
+  $('#unsorted').hidden = query() !== '' && found.length === 0;
+  unsortedList.replaceChildren(...found.map(t => cardItem({
     title: t.title, url: tabUrl(t), liveIcon: t.favIconUrl, open: true, drag: { tabId: t.id },
     onClick: () => focusTab(t.id), onX: () => api.tabs.remove(t.id), xTitle: 'Close tab'
   })));
@@ -271,7 +313,7 @@ async function render() {
   blocksEl.replaceChildren(
     ...state.blocks.map(b => blockSection(b, links, tabsById)),
     el('button', {
-      className: 'add', textContent: '+ New block',
+      className: 'add', textContent: '+ New block', hidden: query() !== '',
       onclick: () => change(s => { s.blocks.push({ id: crypto.randomUUID(), name: 'New block', cards: [] }); })
     }));
 }
@@ -292,7 +334,10 @@ function parseBoard(text) {
     color: COLORS.includes(b.color) ? b.color : 'none',
     cards: b.cards
       .filter(c => canImportUrl(c.url))
-      .map(c => ({ id: crypto.randomUUID(), url: c.url, title: String(c.title || c.url) }))
+      .map(c => ({
+        id: crypto.randomUUID(), url: c.url, title: String(c.title || c.url),
+        ...(c.name ? { name: String(c.name) } : {})
+      }))
   }));
 }
 
